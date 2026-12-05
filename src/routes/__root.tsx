@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Lenis from "lenis";
 import { MotionConfig } from "motion/react";
 import { IntroLoader } from "@/components/site/IntroLoader";
+import { NavigationLoader } from "@/components/site/NavigationLoader";
 import { ScrollProgress } from "@/components/site/scroll";
 import { isIntroDone } from "@/hooks/useIntro";
 
@@ -125,6 +126,7 @@ function RootComponent() {
         {/* Motion respects the OS reduced-motion setting: transforms are skipped, fades remain. */}
         <MotionConfig reducedMotion="user">
           <IntroLoader />
+          <NavigationLoader />
           <ScrollProgress />
           <Outlet />
         </MotionConfig>

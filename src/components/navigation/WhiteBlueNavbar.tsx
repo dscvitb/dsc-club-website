@@ -31,7 +31,7 @@ export const WhiteBlueNavbar: React.FC = () => {
               alt=""
               className="h-10 w-auto object-contain transition-transform group-hover:scale-105"
             />
-            <span className="font-mono text-sm sm:text-base font-black tracking-tight text-slate-900 group-hover:text-blue-600 transition-colors whitespace-nowrap">
+            <span className="font-display text-xl sm:text-2xl tracking-wide text-slate-900 group-hover:text-blue-600 transition-colors whitespace-nowrap">
               DSC VIT BHOPAL
             </span>
           </Link>
@@ -50,7 +50,7 @@ export const WhiteBlueNavbar: React.FC = () => {
                 key={item.path}
                 to={item.path}
                 aria-current={isActive ? "page" : undefined}
-                className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-full transition-all cursor-pointer ${
+                className={`px-4 py-2 text-sm font-display uppercase tracking-[0.08em] rounded-full transition-all cursor-pointer ${
                   isActive
                     ? "text-[#0052cc] bg-blue-50/80 shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"

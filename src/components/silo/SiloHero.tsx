@@ -61,7 +61,7 @@ export const SiloHero: React.FC = () => {
       <motion.div style={{ y: titleY, opacity: titleOpacity }}>
       <h1
         id="hero-title"
-        className="mt-8 sm:mt-12 font-display font-bold uppercase tracking-tighter text-slate-900 leading-[0.86] text-[19vw] sm:text-[15vw] lg:text-[12.5rem]"
+        className="mt-8 sm:mt-12 font-display uppercase tracking-[0.01em] text-slate-900 leading-[0.88] text-[19vw] sm:text-[15vw] lg:text-[12.5rem]"
       >
         <Line delay={0.05} play={play}>DSC VIT</Line>
         <Line delay={0.15} play={play}>
