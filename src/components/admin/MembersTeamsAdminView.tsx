@@ -29,6 +29,7 @@ interface MembersTeamsAdminViewProps {
   userRole: RoleType;
   leadDomain: string;
   teamId?: string | null;
+  defaultTenure?: string;
 }
 
 const ALL_POSITIONS: MemberPosition[] = [
@@ -46,6 +47,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
   userRole,
   leadDomain,
   teamId,
+  defaultTenure = "2026-27",
 }) => {
   const isSuperAdmin = userRole === "super_admin";
   const isFaculty = userRole === "faculty_coordinator";
@@ -61,6 +63,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
 
   const [activeSubTab, setActiveSubTab] = useState<"members" | "teams">("members");
   const [filterTeamId, setFilterTeamId] = useState<string>("all");
+  const [filterTenure, setFilterTenure] = useState<string>(defaultTenure);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Member Form State
@@ -71,6 +74,9 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
   const [memberTeamId, setMemberTeamId] = useState("");
   const [memberPosition, setMemberPosition] = useState<MemberPosition>("Core Member");
   const [memberTitle, setMemberTitle] = useState("Core Member");
+  const [memberTenure, setMemberTenure] = useState<string>(
+    defaultTenure === "all" ? "2026-27" : defaultTenure
+  );
 
   // Team Form State (Super Admin only)
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
@@ -119,6 +125,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
   const filteredMembers = useMemo(() => {
     return members.filter((m) => {
       if (isTeamLead && teamId && m.teamId !== teamId) return false;
+      if (filterTenure !== "all" && (m.tenure || "2026-27") !== filterTenure) return false;
       if (filterTeamId !== "all" && m.teamId !== filterTeamId) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -170,6 +177,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
         teamId: targetTeamId,
         position: memberPosition,
         title: memberTitle.trim() || memberPosition,
+        tenure: memberTenure,
       });
       setSuccessMsg(
         `${editingMemberId ? "Updated" : "Added"} ${saved.fullName} (${saved.title}) in ${saved.teamName}.`
@@ -191,6 +199,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
     setMemberTeamId(m.teamId);
     setMemberPosition(m.position);
     setMemberTitle(m.title);
+    setMemberTenure(m.tenure || "2026-27");
     setActiveSubTab("members");
   };
 
@@ -269,6 +278,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
         "Reg Number": m.regNumber || "",
         Email: m.email || "",
         Team: m.teamName,
+        Tenure: m.tenure || "2026-27",
         Position: m.position,
         Title: m.title,
         Active: m.isActive ? "Yes" : "No",
@@ -510,6 +520,21 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
                     className="w-full bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
                   />
                 </div>
+
+                {isSuperAdmin && (
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">Tenure *</label>
+                    <select
+                      value={memberTenure}
+                      onChange={(e) => setMemberTenure(e.target.value)}
+                      className="w-full bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
+                    >
+                      <option value="2026-27">2026-27 (Current)</option>
+                      <option value="2025-26">2025-26 (Alumni)</option>
+                      <option value="2024-25">2024-25 (Alumni)</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end">
@@ -538,20 +563,35 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
               />
             </div>
 
-            {!isTeamLead && (
-              <select
-                value={filterTeamId}
-                onChange={(e) => setFilterTeamId(e.target.value)}
-                className="bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
-              >
-                <option value="all">All Teams ({members.length})</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {!isTeamLead && (
+                <select
+                  value={filterTenure}
+                  onChange={(e) => setFilterTenure(e.target.value)}
+                  className="bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
+                >
+                  <option value="all">All Tenures ({members.length})</option>
+                  <option value="2026-27">2026-27 (Current)</option>
+                  <option value="2025-26">2025-26 (Alumni)</option>
+                  <option value="2024-25">2024-25 (Alumni)</option>
+                </select>
+              )}
+
+              {!isTeamLead && (
+                <select
+                  value={filterTeamId}
+                  onChange={(e) => setFilterTeamId(e.target.value)}
+                  className="bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
+                >
+                  <option value="all">All Teams</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
 
           {/* Members List */}

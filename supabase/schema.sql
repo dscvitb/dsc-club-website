@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS public.club_members (
   linkedin_url TEXT,
   github_url TEXT,
   avatar_url TEXT,
+  tenure TEXT NOT NULL DEFAULT '2026-27',
   display_order INT NOT NULL DEFAULT 100,
   is_active BOOLEAN NOT NULL DEFAULT true,
   joined_at TIMESTAMPTZ NOT NULL DEFAULT now(),

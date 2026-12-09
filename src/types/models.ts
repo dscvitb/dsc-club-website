@@ -63,6 +63,7 @@ export interface ClubMemberRecord {
   linkedinUrl?: string | undefined;
   githubUrl?: string | undefined;
   avatarUrl?: string | undefined;
+  tenure?: string | undefined;
   displayOrder: number;
   isActive: boolean;
   joinedAt: string;

@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
 import imageCompression from "browser-image-compression";
 import {
-  fetchMyMemberProfileByEmail,
+  fetchMyMemberProfilesByEmail,
   updateMyMemberProfile,
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import type { ClubMemberRecord } from "@/types/models";
-import { Camera, CheckCircle2, AlertCircle, RefreshCw, User, Save } from "lucide-react";
+import { Camera, CheckCircle2, AlertCircle, RefreshCw, User, Save, Award } from "lucide-react";
 
 interface MemberProfileViewProps {
   userEmail: string;
@@ -17,7 +17,11 @@ export const MemberProfileView: React.FC<MemberProfileViewProps> = ({
   userEmail,
   initialProfile = null,
 }) => {
-  const [profile, setProfile] = useState<ClubMemberRecord | null>(initialProfile);
+  const [profiles, setProfiles] = useState<ClubMemberRecord[]>(
+    initialProfile ? [initialProfile] : []
+  );
+  const [selectedTenureId, setSelectedTenureId] = useState<string>(initialProfile?.id || "");
+  const [syncAcrossTenures, setSyncAcrossTenures] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(!initialProfile);
   const [saving, setSaving] = useState<boolean>(false);
   const [avatarUrl, setAvatarUrl] = useState<string>(initialProfile?.avatarUrl || "");
@@ -27,38 +31,54 @@ export const MemberProfileView: React.FC<MemberProfileViewProps> = ({
   const [successMsg, setSuccessMsg] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
 
-  useEffect(() => {
-    if (initialProfile) {
-      setProfile(initialProfile);
-      setAvatarUrl(initialProfile.avatarUrl || "");
-      setBio(initialProfile.bio || "");
-      setLinkedinUrl(initialProfile.linkedinUrl || "");
-      setGithubUrl(initialProfile.githubUrl || "");
-      setLoading(false);
-      return;
-    }
+  const profile =
+    profiles.find((p) => p.id === selectedTenureId) || profiles[0] || null;
 
+  useEffect(() => {
     if (!isSupabaseConfigured() || !userEmail) {
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    fetchMyMemberProfileByEmail(userEmail)
-      .then((res) => {
-        setProfile(res);
-        if (res) {
-          setAvatarUrl(res.avatarUrl || "");
-          setBio(res.bio || "");
-          setLinkedinUrl(res.linkedinUrl || "");
-          setGithubUrl(res.githubUrl || "");
+    let mounted = true;
+    if (!initialProfile) setLoading(true);
+    fetchMyMemberProfilesByEmail(userEmail)
+      .then((list) => {
+        if (!mounted) return;
+        const resolved = list.length > 0 ? list : initialProfile ? [initialProfile] : [];
+        setProfiles(resolved);
+        const first = resolved[0];
+        if (first) {
+          setSelectedTenureId((prev) => prev || first.id);
+          setAvatarUrl(first.avatarUrl || "");
+          setBio(first.bio || "");
+          setLinkedinUrl(first.linkedinUrl || "");
+          setGithubUrl(first.githubUrl || "");
         }
       })
       .catch((err) => {
-        setErrorMsg(err instanceof Error ? err.message : "Failed to load member profile.");
+        if (mounted) {
+          setErrorMsg(err instanceof Error ? err.message : "Failed to load member profile.");
+        }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, [userEmail, initialProfile]);
+
+  const handleSelectTenure = (rec: ClubMemberRecord) => {
+    setSelectedTenureId(rec.id);
+    setAvatarUrl(rec.avatarUrl || "");
+    setBio(rec.bio || "");
+    setLinkedinUrl(rec.linkedinUrl || "");
+    setGithubUrl(rec.githubUrl || "");
+    setSuccessMsg("");
+    setErrorMsg("");
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -93,8 +113,29 @@ export const MemberProfileView: React.FC<MemberProfileViewProps> = ({
         linkedinUrl,
         githubUrl,
       });
-      setProfile(updated);
-      setSuccessMsg("Profile updated! Your photo and details are now live on the Members page.");
+
+      let updatedList = profiles.map((p) => (p.id === updated.id ? updated : p));
+      if (syncAcrossTenures && profiles.length > 1) {
+        const others = profiles.filter((p) => p.id !== profile.id);
+        const synced = await Promise.all(
+          others.map((other) =>
+            updateMyMemberProfile(other.id, {
+              avatarUrl,
+              linkedinUrl,
+              githubUrl,
+            })
+          )
+        );
+        const syncedMap = new Map(synced.map((s) => [s.id, s]));
+        updatedList = updatedList.map((p) => syncedMap.get(p.id) || p);
+      }
+
+      setProfiles(updatedList);
+      setSuccessMsg(
+        syncAcrossTenures && profiles.length > 1
+          ? "Profile updated and photo/links synced across all your tenures!"
+          : "Profile updated! Your photo and details are now live on the Members page."
+      );
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Failed to update profile. Make sure RLS self-update policy is enabled."
@@ -127,6 +168,48 @@ export const MemberProfileView: React.FC<MemberProfileViewProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 text-left">
+      {profiles.length > 1 && (
+        <div className="p-4 rounded-2xl bg-slate-900/90 border border-cyan-500/25 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-mono font-bold text-cyan-400 flex items-center gap-1.5">
+              <Award className="size-4" />
+              <span>Your Club Tenures ({profiles.length})</span>
+            </span>
+            <label className="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={syncAcrossTenures}
+                onChange={(e) => setSyncAcrossTenures(e.target.checked)}
+                className="rounded border-white/20 bg-slate-950 text-cyan-500"
+              />
+              <span>Sync photo &amp; links across all tenures</span>
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {profiles.map((rec) => {
+              const active = rec.id === profile.id;
+              return (
+                <button
+                  key={rec.id}
+                  type="button"
+                  onClick={() => handleSelectTenure(rec)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-mono border transition-colors cursor-pointer text-left ${
+                    active
+                      ? "bg-cyan-500 text-slate-950 border-cyan-500 font-bold"
+                      : "bg-slate-950/70 text-slate-300 border-white/10 hover:border-white/25"
+                  }`}
+                >
+                  <div>{rec.tenure || "2026-27"}</div>
+                  <div className={`text-[10px] ${active ? "text-slate-900" : "text-slate-400"}`}>
+                    {rec.title} • {rec.teamName}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="p-6 rounded-2xl bg-slate-900/90 border border-white/10 flex flex-col sm:flex-row items-center gap-6">
         <div className="relative group shrink-0">
           <img

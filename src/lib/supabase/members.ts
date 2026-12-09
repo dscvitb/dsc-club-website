@@ -3,9 +3,9 @@ import { cachedQuery, invalidateCachePrefix } from "./cache";
 import type { ClubMemberRecord, MemberPosition } from "@/types/models";
 
 const MEMBER_PUBLIC_SELECT =
-  "id, full_name, team_id, position, title, bio, linkedin_url, github_url, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
+  "id, full_name, team_id, position, title, bio, linkedin_url, github_url, tenure, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
 const MEMBER_LITE_SELECT =
-  "id, full_name, email, reg_number, team_id, position, title, bio, linkedin_url, github_url, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
+  "id, full_name, email, reg_number, team_id, position, title, bio, linkedin_url, github_url, tenure, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
 const MEMBER_FULL_SELECT = "*, teams(id, name, slug)";
 
 interface SupabaseMemberRow {
@@ -20,6 +20,7 @@ interface SupabaseMemberRow {
   linkedin_url: string | null;
   github_url: string | null;
   avatar_url: string | null;
+  tenure?: string | null;
   display_order: number;
   is_active: boolean;
   joined_at: string;
@@ -41,6 +42,7 @@ function mapMemberRow(row: SupabaseMemberRow): ClubMemberRecord {
     linkedinUrl: row.linkedin_url ?? undefined,
     githubUrl: row.github_url ?? undefined,
     avatarUrl: row.avatar_url ?? undefined,
+    tenure: row.tenure || "2026-27",
     displayOrder: row.display_order,
     isActive: row.is_active,
     joinedAt: row.joined_at,
@@ -51,6 +53,7 @@ function mapMemberRow(row: SupabaseMemberRow): ClubMemberRecord {
 export async function fetchSupabaseMembers(options?: {
   activeOnly?: boolean;
   teamId?: string;
+  tenure?: string;
   includeAvatars?: boolean;
 }): Promise<ClubMemberRecord[]> {
   const supabase = getSupabaseClient();
@@ -58,8 +61,9 @@ export async function fetchSupabaseMembers(options?: {
 
   const activeOnly = Boolean(options?.activeOnly);
   const teamId = options?.teamId || "all";
+  const tenure = options?.tenure || "all";
   const includeAvatars = options?.includeAvatars !== false;
-  const cacheKey = `members:list:${activeOnly}:${teamId}:${includeAvatars}`;
+  const cacheKey = `members:list:${activeOnly}:${teamId}:${tenure}:${includeAvatars}`;
 
   return cachedQuery(
     cacheKey,
@@ -77,6 +81,7 @@ export async function fetchSupabaseMembers(options?: {
 
       if (activeOnly) q = q.eq("is_active", true);
       if (options?.teamId) q = q.eq("team_id", options.teamId);
+      if (options?.tenure) q = q.eq("tenure", options.tenure);
 
       const { data, error } = await q;
       if (error) throw new Error(error.message);
@@ -88,6 +93,7 @@ export async function fetchSupabaseMembers(options?: {
 
 export async function fetchSupabaseMemberAvatars(options?: {
   teamId?: string;
+  tenure?: string;
   activeOnly?: boolean;
 }): Promise<Record<string, string>> {
   const supabase = getSupabaseClient();
@@ -95,7 +101,8 @@ export async function fetchSupabaseMemberAvatars(options?: {
 
   const activeOnly = options?.activeOnly !== false;
   const teamId = options?.teamId || "all";
-  const cacheKey = `members:avatars:${activeOnly}:${teamId}`;
+  const tenure = options?.tenure || "all";
+  const cacheKey = `members:avatars:${activeOnly}:${teamId}:${tenure}`;
 
   return cachedQuery(
     cacheKey,
@@ -107,6 +114,7 @@ export async function fetchSupabaseMemberAvatars(options?: {
 
       if (activeOnly) q = q.eq("is_active", true);
       if (options?.teamId) q = q.eq("team_id", options.teamId);
+      if (options?.tenure) q = q.eq("tenure", options.tenure);
 
       const { data, error } = await q;
       if (error) throw new Error(error.message);
@@ -153,6 +161,7 @@ export interface UpsertSupabaseMemberInput {
   bio?: string | undefined;
   linkedinUrl?: string | undefined;
   githubUrl?: string | undefined;
+  tenure?: string | undefined;
   displayOrder?: number | undefined;
   isActive?: boolean | undefined;
 }
@@ -184,6 +193,7 @@ export async function saveSupabaseMember(
     bio: input.bio?.trim() || "",
     linkedin_url: input.linkedinUrl?.trim() || null,
     github_url: input.githubUrl?.trim() || null,
+    tenure: input.tenure?.trim() || "2026-27",
     display_order: input.displayOrder ?? defaultOrder,
     is_active: input.isActive !== false,
     updated_at: new Date().toISOString(),
@@ -219,21 +229,28 @@ export async function deleteSupabaseMember(memberId: string): Promise<void> {
   invalidateCachePrefix("members:");
 }
 
-export async function fetchMyMemberProfileByEmail(
+export async function fetchMyMemberProfilesByEmail(
   email: string
-): Promise<ClubMemberRecord | null> {
+): Promise<ClubMemberRecord[]> {
   const supabase = getSupabaseClient();
-  if (!supabase || !email) return null;
+  if (!supabase || !email) return [];
 
   const { data, error } = await supabase
     .from("club_members")
     .select("*, teams(id, name, slug)")
     .ilike("email", email.trim())
     .eq("is_active", true)
-    .maybeSingle();
+    .order("tenure", { ascending: false });
 
-  if (error || !data) return null;
-  return mapMemberRow(data as SupabaseMemberRow);
+  if (error || !data) return [];
+  return (data as SupabaseMemberRow[]).map(mapMemberRow);
+}
+
+export async function fetchMyMemberProfileByEmail(
+  email: string
+): Promise<ClubMemberRecord | null> {
+  const profiles = await fetchMyMemberProfilesByEmail(email);
+  return profiles[0] ?? null;
 }
 
 export async function updateMyMemberProfile(

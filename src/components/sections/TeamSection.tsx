@@ -14,6 +14,7 @@ import {
 export interface TeamMember {
   id?: string | undefined;
   teamId?: string | undefined;
+  tenure?: string | undefined;
   name: string;
   role: string;
   avatarUrl?: string | undefined;
@@ -184,6 +185,7 @@ export const TeamSection: React.FC = () => {
   const [teamIdByName, setTeamIdByName] = useState<Record<string, string>>({});
   const [avatarMap, setAvatarMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(supabaseEnabled);
+  const [activeTenure, setActiveTenure] = useState<string>("2026-27");
   const [activeGroup, setActiveGroup] = useState<string>("Panel");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
@@ -206,6 +208,7 @@ export const TeamSection: React.FC = () => {
         const mapped: TeamMember[] = membersData.map((m) => ({
           id: m.id,
           teamId: m.teamId,
+          tenure: m.tenure || "2026-27",
           name: m.fullName,
           role: m.title || m.position,
           ...(m.avatarUrl ? { avatarUrl: m.avatarUrl } : {}),
@@ -248,21 +251,26 @@ export const TeamSection: React.FC = () => {
     let cancelled = false;
 
     const loadTeamAvatars = async (teamId: string) => {
-      if (!teamId || loadedAvatarTeamsRef.current.has(teamId)) return;
-      loadedAvatarTeamsRef.current.add(teamId);
+      const cacheKey = `${activeTenure}:${teamId}`;
+      if (!teamId || loadedAvatarTeamsRef.current.has(cacheKey)) return;
+      loadedAvatarTeamsRef.current.add(cacheKey);
       try {
-        const map = await fetchSupabaseMemberAvatars({ teamId, activeOnly: true });
+        const map = await fetchSupabaseMemberAvatars({
+          teamId,
+          tenure: activeTenure,
+          activeOnly: true,
+        });
         if (!cancelled && Object.keys(map).length > 0) {
           setAvatarMap((prev) => ({ ...prev, ...map }));
         }
       } catch {
-        loadedAvatarTeamsRef.current.delete(teamId);
+        loadedAvatarTeamsRef.current.delete(cacheKey);
       }
     };
 
     if (activeGroup === "All Members") {
       const teamIds = Object.values(teamIdByName).filter(
-        (id) => !loadedAvatarTeamsRef.current.has(id)
+        (id) => !loadedAvatarTeamsRef.current.has(`${activeTenure}:${id}`)
       );
       (async () => {
         for (const tid of teamIds) {
@@ -278,10 +286,23 @@ export const TeamSection: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [supabaseEnabled, activeGroup, teamIdByName, liveMembers.length]);
+  }, [supabaseEnabled, activeGroup, activeTenure, teamIdByName, liveMembers.length]);
+
+  const availableTenures = useMemo(() => {
+    const set = new Set<string>();
+    for (const m of liveMembers) {
+      set.add(m.tenure || "2026-27");
+    }
+    if (set.size === 0) set.add("2026-27");
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [liveMembers]);
+
+  const tenureMembers = useMemo(() => {
+    return liveMembers.filter((m) => (m.tenure || "2026-27") === activeTenure);
+  }, [liveMembers, activeTenure]);
 
   const filteredMembers = useMemo(() => {
-    return liveMembers.filter((m) => {
+    return tenureMembers.filter((m) => {
       const matchesGroup = activeGroup === "All Members" ? true : m.group === activeGroup;
 
       const matchesSearch =
@@ -292,7 +313,7 @@ export const TeamSection: React.FC = () => {
 
       return matchesGroup && matchesSearch;
     });
-  }, [liveMembers, activeGroup, searchQuery]);
+  }, [tenureMembers, activeGroup, searchQuery]);
 
   return (
     <section id="team" className="w-full">
@@ -331,13 +352,40 @@ export const TeamSection: React.FC = () => {
         </div>
       </div>
 
+      {/* Tenure Switcher */}
+      {availableTenures.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 mb-5">
+          <span className="text-[11px] font-mono uppercase tracking-widest text-slate-500 mr-1">
+            Tenure:
+          </span>
+          {availableTenures.map((t, idx) => {
+            const isSelected = activeTenure === t;
+            const count = liveMembers.filter((m) => (m.tenure || "2026-27") === t).length;
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setActiveTenure(t)}
+                className={`px-4 py-1.5 rounded-full text-xs font-mono font-bold transition-all cursor-pointer border ${
+                  isSelected
+                    ? "bg-slate-900 text-white border-slate-900 shadow-sm"
+                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+                }`}
+              >
+                {t} {idx === 0 ? "(Current)" : "(Alumni)"} · {count}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Filter Tabs */}
       <div className="flex flex-wrap items-center gap-2.5 mb-10">
         {liveTabs.map((g) => {
           const count =
             g === "All Members"
-              ? liveMembers.length
-              : liveMembers.filter((m) => m.group === g).length;
+              ? tenureMembers.length
+              : tenureMembers.filter((m) => m.group === g).length;
 
           const isActive = activeGroup === g;
 
@@ -379,7 +427,7 @@ export const TeamSection: React.FC = () => {
 
             return (
               <div
-                key={`${m.group}-${m.name}-${m.role}`}
+                key={`${m.tenure || "2026-27"}-${m.group}-${m.name}-${m.role}`}
                 onClick={() =>
                   setSelectedMember(resolvedAvatar ? { ...m, avatarUrl: resolvedAvatar } : m)
                 }

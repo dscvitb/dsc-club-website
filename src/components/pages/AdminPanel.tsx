@@ -5,6 +5,7 @@ import { FirebaseConfigNotice } from "@/components/auth/FirebaseConfigNotice";
 import { isSupabaseConfigured, fetchMyMemberProfileByEmail } from "@/lib/supabase";
 import type { ClubMemberRecord, RoleType, LeadDomain } from "@/types/models";
 import { MemberProfileView } from "@/components/admin/MemberProfileView";
+import { ClubAlumniPortalView } from "@/components/admin/ClubAlumniPortalView";
 import { AdminDashboardOverview } from "@/components/admin/AdminDashboardOverview";
 import { RegistrationsAdminView } from "@/components/admin/RegistrationsAdminView";
 import { HiringAdminView } from "@/components/hiring/HiringAdminView";
@@ -35,6 +36,7 @@ import {
   Camera,
   User,
   ArrowLeft,
+  Award,
   Menu,
   X,
 } from "lucide-react";
@@ -203,27 +205,11 @@ export const AdminPanel: React.FC = () => {
 
     if (memberProfile) {
       return (
-        <div className="admin-page-container max-w-4xl mx-auto px-4 py-8">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-6 mb-8">
-            <div>
-              <h1 className="text-2xl font-display font-bold text-white">
-                DSC Member Profile
-              </h1>
-              <span className="text-xs text-slate-400 font-mono">
-                Signed in as: <strong className="text-slate-200">{user.email}</strong>
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={signOut}
-              className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold hover:bg-rose-500/30 transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="size-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-          <MemberProfileView userEmail={user.email || ""} initialProfile={memberProfile} />
-        </div>
+        <ClubAlumniPortalView
+          userEmail={user.email || ""}
+          initialProfile={memberProfile}
+          onSignOut={signOut}
+        />
       );
     }
 
@@ -323,6 +309,12 @@ export const AdminPanel: React.FC = () => {
       label: isTeamLead ? `My Team (${leadDomain})` : "Teams & Members",
       icon: <Users className="size-4" />,
       visible: true,
+    },
+    {
+      id: "alumni",
+      label: "Club Alumni",
+      icon: <Award className="size-4" />,
+      visible: isSuperAdmin,
     },
     {
       id: "gallery",
@@ -562,6 +554,15 @@ export const AdminPanel: React.FC = () => {
             userRole={role}
             leadDomain={leadDomain}
             teamId={teamId}
+          />
+        )}
+
+        {activeTab === "alumni" && isSuperAdmin && (
+          <MembersTeamsAdminView
+            userRole={role}
+            leadDomain={leadDomain}
+            teamId={teamId}
+            defaultTenure="2025-26"
           />
         )}
 
