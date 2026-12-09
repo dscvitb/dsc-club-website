@@ -9,7 +9,17 @@ import {
   fetchSupabaseAdminEvents,
 } from "@/lib/supabase";
 import type { CentralizedClubEvent, GalleryItemRecord, RoleType } from "@/types/models";
-import { Camera, Plus, Trash2, RefreshCw, CheckCircle2, AlertCircle, Calendar } from "lucide-react";
+import {
+  Camera,
+  Plus,
+  Trash2,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  Calendar,
+  Upload,
+  X,
+} from "lucide-react";
 
 interface GalleryAdminViewProps {
   userRole: RoleType;
@@ -18,6 +28,7 @@ interface GalleryAdminViewProps {
 
 const NEW_EVENT_OPTION = "__NEW_EVENT__";
 const BATCH_SIZE = 6;
+const UPLOAD_CHUNK_SIZE = 5;
 
 export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, leadDomain = "" }) => {
   const isSuperAdmin = userRole === "super_admin";
@@ -30,8 +41,9 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
   const [imageMap, setImageMap] = useState<Record<string, string>>({});
   const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
   const [loading, setLoading] = useState(true);
-  const [compressing, setCompressing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [compressProgress, setCompressProgress] = useState<{ done: number; total: number } | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
@@ -42,6 +54,7 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
   const [queuedImages, setQueuedImages] = useState<Array<{ name: string; dataUrl: string }>>([]);
   const [filterEvent, setFilterEvent] = useState<string>("ALL");
   const loadedIdsRef = useRef<Set<string>>(new Set());
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(async () => {
     if (!supabaseEnabled) {
@@ -57,9 +70,9 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
       setItems(galMeta);
       setEvents(evtList);
 
-      const firstGalleryEvent = galMeta[0]?.title?.trim();
       const firstClubEvent = evtList[0]?.title?.trim();
-      setSelectedEventOption((prev) => prev || firstGalleryEvent || firstClubEvent || NEW_EVENT_OPTION);
+      const firstGalleryEvent = galMeta[0]?.title?.trim();
+      setSelectedEventOption((prev) => prev || firstClubEvent || firstGalleryEvent || NEW_EVENT_OPTION);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to load gallery items.");
     } finally {
@@ -71,14 +84,14 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
     loadData();
   }, [loadData]);
 
-  // Unique event names combining existing gallery events + club events
+  // Unique event names combining club events + existing gallery events
   const availableEventNames = useMemo(() => {
     const set = new Set<string>();
-    for (const item of items) {
-      if (item.title.trim()) set.add(item.title.trim());
-    }
     for (const evt of events) {
       if (evt.title.trim()) set.add(evt.title.trim());
+    }
+    for (const item of items) {
+      if (item.title.trim()) set.add(item.title.trim());
     }
     return Array.from(set);
   }, [items, events]);
@@ -124,41 +137,65 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
     if (val !== NEW_EVENT_OPTION) {
       setFilterEvent(val);
       const matchedItem = items.find((i) => i.title.trim() === val);
+      const matchedEvent = events.find((e) => e.title.trim() === val);
       if (matchedItem?.category) {
         setCategory(matchedItem.category);
+      } else if (matchedEvent?.category) {
+        setCategory(matchedEvent.category.toUpperCase());
       }
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+  const processFiles = async (rawFiles: File[]) => {
+    const imageFiles = rawFiles.filter((f) => f.type.startsWith("image/"));
+    if (imageFiles.length === 0) return;
     setErrorMsg("");
-    setCompressing(true);
+    setCompressProgress({ done: 0, total: imageFiles.length });
 
     try {
       const processed: Array<{ name: string; dataUrl: string }> = [];
-      for (const file of files) {
-        const compressed = await imageCompression(file, {
-          maxSizeMB: 0.18,
-          maxWidthOrHeight: 1400,
-          fileType: "image/webp",
-          useWebWorker: true,
-        });
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = () => reject(new Error("Read failed"));
-          reader.readAsDataURL(compressed);
-        });
-        processed.push({ name: file.name, dataUrl });
+      const CONCURRENCY = 3;
+      for (let i = 0; i < imageFiles.length; i += CONCURRENCY) {
+        const chunk = imageFiles.slice(i, i + CONCURRENCY);
+        const results = await Promise.all(
+          chunk.map(async (file) => {
+            const compressed = await imageCompression(file, {
+              maxSizeMB: 0.18,
+              maxWidthOrHeight: 1400,
+              fileType: "image/webp",
+              useWebWorker: true,
+            });
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result as string);
+              reader.onerror = () => reject(new Error("Read failed"));
+              reader.readAsDataURL(compressed);
+            });
+            return { name: file.name, dataUrl };
+          })
+        );
+        processed.push(...results);
+        setCompressProgress({ done: Math.min(i + CONCURRENCY, imageFiles.length), total: imageFiles.length });
       }
       setQueuedImages((prev) => [...prev, ...processed]);
     } catch {
       setErrorMsg("Failed to compress one or more images. Please try smaller photos.");
     } finally {
-      setCompressing(false);
+      setCompressProgress(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) void processFiles(files);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const files = Array.from(e.dataTransfer.files || []);
+    if (files.length > 0) void processFiles(files);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -176,19 +213,27 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
       return;
     }
 
-    setSubmitting(true);
+    setUploadProgress({ done: 0, total: queuedImages.length });
     try {
       const baseOrder = items.length + 1;
-      await saveSupabaseGalleryItemsBulk(
-        queuedImages.map((img, idx) => ({
-          title: activeUploadEventName,
-          category: category.trim() || "EVENT",
-          imageUrl: img.dataUrl,
-          displayOrder: baseOrder + idx,
-        }))
-      );
+      for (let i = 0; i < queuedImages.length; i += UPLOAD_CHUNK_SIZE) {
+        const chunk = queuedImages.slice(i, i + UPLOAD_CHUNK_SIZE);
+        await saveSupabaseGalleryItemsBulk(
+          chunk.map((img, idx) => ({
+            title: activeUploadEventName,
+            category: category.trim() || "EVENT",
+            imageUrl: img.dataUrl,
+            displayOrder: baseOrder + i + idx,
+          }))
+        );
+        setUploadProgress({
+          done: Math.min(i + UPLOAD_CHUNK_SIZE, queuedImages.length),
+          total: queuedImages.length,
+        });
+      }
+
       setSuccessMsg(
-        `Published ${queuedImages.length} photo${queuedImages.length > 1 ? "s" : ""} under "${activeUploadEventName}"!`
+        `Published all ${queuedImages.length} photo${queuedImages.length > 1 ? "s" : ""} under "${activeUploadEventName}"!`
       );
       setQueuedImages([]);
       setFilterEvent(activeUploadEventName);
@@ -201,7 +246,7 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to upload photos.");
     } finally {
-      setSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -217,17 +262,19 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
     }
   };
 
+  const isBusy = Boolean(compressProgress) || Boolean(uploadProgress);
+
   return (
     <div className="space-y-6 text-left">
       <div className="p-5 rounded-2xl bg-white/5 border border-white/10 flex items-start gap-3">
         <Camera className="size-5 text-cyan-400 mt-0.5 shrink-0" />
         <div>
           <h3 className="text-sm font-bold text-white mb-1">
-            Event-Wise Gallery &amp; Photo Upload
+            Event-Wise Gallery &amp; Bulk Photo Upload
           </h3>
           <p className="text-xs text-slate-400">
-            Select an event first (e.g. ORIGIN&apos;26), then upload one or multiple photos. Visitors on{" "}
-            <code className="text-cyan-300">/gallery</code> can filter and browse photos by event.
+            Select an event first (e.g. Xenith, ORIGIN&apos;26), select all your photos together, and publish them in one click. Visitors on{" "}
+            <code className="text-cyan-300">/gallery</code> can filter and view photos by event.
           </p>
         </div>
       </div>
@@ -249,10 +296,10 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
       {canManagePhotos && (
         <form onSubmit={handleSave} className="p-5 sm:p-6 rounded-2xl bg-slate-900/80 border border-white/10 space-y-4">
           <h4 className="text-xs font-mono uppercase tracking-widest text-cyan-400 flex items-center gap-2">
-            <Plus className="size-4" /> Step 1: Select Event &amp; Upload Photos
+            <Plus className="size-4" /> Select Event &amp; Bulk Upload Photos
           </h4>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <label className="text-[11px] text-slate-400 block mb-1">1. Select Event *</label>
               <select
@@ -273,7 +320,7 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
                   type="text"
                   value={customEventName}
                   onChange={(e) => setCustomEventName(e.target.value)}
-                  placeholder="e.g. ORIGIN'26 or ZENITH'26"
+                  placeholder="e.g. Xenith or ORIGIN'26"
                   required
                   className="mt-2 w-full bg-slate-950 border border-cyan-500/40 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
                 />
@@ -295,54 +342,128 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, le
                 <option value="EVENT">EVENT</option>
               </select>
             </div>
-
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">
-                3. Select Photos (Multi-upload, auto-optimized) *
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleFileUpload}
-                className="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-500/20 file:text-cyan-300 hover:file:bg-cyan-500/30 cursor-pointer"
-              />
-              {compressing && (
-                <p className="text-[10px] text-cyan-400 mt-1 font-mono flex items-center gap-1">
-                  <RefreshCw className="size-3 animate-spin" /> Optimizing images to WebP...
-                </p>
-              )}
-              {queuedImages.length > 0 && !compressing && (
-                <p className="text-[10px] text-emerald-400 mt-1 font-mono">
-                  ✓ {queuedImages.length} photo{queuedImages.length > 1 ? "s" : ""} ready to publish
-                </p>
-              )}
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {queuedImages.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setQueuedImages([])}
-                className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
-              >
-                Clear selected ({queuedImages.length})
-              </button>
-            ) : (
-              <span />
-            )}
+          {/* Drag & Drop Multi-File Picker */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
+              isDragging
+                ? "border-cyan-400 bg-cyan-500/10"
+                : "border-white/15 bg-slate-950/60 hover:border-cyan-500/50"
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <Upload className="size-7 text-cyan-400 mx-auto mb-2" />
+            <p className="text-xs font-semibold text-white">
+              Click or drag &amp; drop multiple photos here
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Select as many photos as you want together — auto-compressed to WebP for fast mobile loading
+            </p>
+          </div>
 
+          {compressProgress && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-[11px] font-mono text-cyan-300">
+                <span className="flex items-center gap-1.5">
+                  <RefreshCw className="size-3 animate-spin" /> Optimizing photos to WebP...
+                </span>
+                <span>
+                  {compressProgress.done} / {compressProgress.total}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-cyan-400 transition-all duration-200"
+                  style={{ width: `${(compressProgress.done / compressProgress.total) * 100}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {uploadProgress && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-[11px] font-mono text-emerald-300">
+                <span className="flex items-center gap-1.5">
+                  <RefreshCw className="size-3 animate-spin" /> Publishing to {activeUploadEventName}...
+                </span>
+                <span>
+                  {uploadProgress.done} / {uploadProgress.total}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400 transition-all duration-200"
+                  style={{ width: `${(uploadProgress.done / uploadProgress.total) * 100}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Queued Thumbnails Preview */}
+          {queuedImages.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-emerald-400 font-mono">
+                  ✓ {queuedImages.length} photo{queuedImages.length > 1 ? "s" : ""} ready for{" "}
+                  <strong className="text-white">{activeUploadEventName || "selected event"}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQueuedImages([])}
+                  className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+                >
+                  Clear all
+                </button>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2 max-h-48 overflow-y-auto p-1">
+                {queuedImages.map((img, idx) => (
+                  <div
+                    key={`${img.name}-${idx}`}
+                    className="relative aspect-square rounded-lg overflow-hidden border border-white/15 bg-slate-950 group"
+                  >
+                    <img src={img.dataUrl} alt={img.name} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQueuedImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      aria-label={`Remove ${img.name}`}
+                      className="absolute top-1 right-1 size-5 rounded-full bg-slate-950/80 text-white hover:bg-rose-600 flex items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end">
             <button
               type="submit"
-              disabled={submitting || compressing}
-              className="px-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs hover:bg-cyan-400 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+              disabled={isBusy || queuedImages.length === 0}
+              className="px-5 py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs hover:bg-cyan-400 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
             >
-              {submitting && <RefreshCw className="size-3.5 animate-spin" />}
+              {uploadProgress && <RefreshCw className="size-3.5 animate-spin" />}
               <span>
-                {submitting
-                  ? "Publishing..."
-                  : `Publish ${queuedImages.length || ""} Photo${queuedImages.length === 1 ? "" : "s"}`}
+                {uploadProgress
+                  ? `Uploading ${uploadProgress.done}/${uploadProgress.total}...`
+                  : `Upload All ${queuedImages.length || ""} Photo${queuedImages.length === 1 ? "" : "s"}`}
               </span>
             </button>
           </div>
