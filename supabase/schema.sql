@@ -465,7 +465,13 @@ CREATE POLICY "registrations_super_admin_delete" ON public.registrations
 
 -- HIRING_APPLICATIONS (Team Lead sees & evaluates ONLY their own team_id)
 CREATE POLICY "hiring_public_insert" ON public.hiring_applications
-  FOR INSERT WITH CHECK (status = 'applied' AND evaluation_score IS NULL);
+  FOR INSERT WITH CHECK (
+    status = 'applied'
+    AND evaluation_score IS NULL
+    AND reviewer_notes IS NULL
+    AND interview_notes IS NULL
+    AND promoted_member_id IS NULL
+  );
 CREATE POLICY "hiring_read" ON public.hiring_applications
   FOR SELECT USING (
     public.is_super_admin()

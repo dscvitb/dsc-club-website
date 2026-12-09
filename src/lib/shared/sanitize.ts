@@ -24,6 +24,42 @@ export function sanitizeExternalUrl(raw?: string | null): string | undefined {
 }
 
 /**
+ * Allows only safe http:/https: URLs or safe base64 PDF/raster-image data URIs for resume/receipt downloads.
+ * Blocks javascript:, data:text/html, and data:image/svg+xml.
+ */
+export function sanitizeDownloadUrl(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim().replace(/[\u0000-\u001F\u007F]/g, "");
+  if (!trimmed) return undefined;
+
+  if (/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return sanitizeExternalUrl(trimmed);
+}
+
+/**
+ * Allows only safe http:/https: URLs, relative "/" asset paths, or raster-image base64 data URIs.
+ * Blocks data:image/svg+xml, data:text/html, and javascript:.
+ */
+export function sanitizeMediaUrl(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim().replace(/[\u0000-\u001F\u007F]/g, "");
+  if (!trimmed) return undefined;
+
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return sanitizeExternalUrl(trimmed);
+}
+
+/**
  * Neutralizes CSV/Excel formula injection (cells starting with =, +, -, @, tab, CR).
  */
 export function sanitizeSpreadsheetCell(value: unknown): string | number | boolean {

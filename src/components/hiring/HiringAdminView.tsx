@@ -44,7 +44,7 @@ import {
   FileText,
 } from "lucide-react";
 import { ModalPortal } from "@/components/ui/modal-portal";
-import { sanitizeExternalUrl, sanitizeExportRows, sanitizeSpreadsheetCell } from "@/lib/shared/sanitize";
+import { sanitizeExternalUrl, sanitizeDownloadUrl, sanitizeExportRows, sanitizeSpreadsheetCell } from "@/lib/shared/sanitize";
 
 interface HiringAdminViewProps {
   userRole?: string;
@@ -853,10 +853,11 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
                   <ExternalLink className="size-3" /> Portfolio Website
                 </a>
               )}
-              {inspectingApp.resumeFileUrl && (
+              {sanitizeDownloadUrl(inspectingApp.resumeFileUrl) && (
                 <a
-                  href={inspectingApp.resumeFileUrl}
+                  href={sanitizeDownloadUrl(inspectingApp.resumeFileUrl)}
                   download={`${inspectingApp.fullName}_Resume.pdf`}
+                  rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="size-3" /> Download Attached Resume

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from "react";
 import { gsap } from "gsap";
+import { sanitizeExternalUrl } from "@/lib/shared/sanitize";
 import "./ChromaGrid.css";
 
 export interface ChromaItem {
@@ -149,8 +150,9 @@ export const ChromaGrid: React.FC<ChromaGridProps> = ({
   };
 
   const handleCardClick = (url?: string) => {
-    if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
+    const safe = sanitizeExternalUrl(url);
+    if (safe) {
+      window.open(safe, "_blank", "noopener,noreferrer");
     }
   };
 

@@ -10,7 +10,7 @@ import {
 import { logActivity } from "@/lib/firebase/activity";
 import type { RegistrationRecord } from "@/types/models";
 import * as XLSX from "xlsx";
-import { sanitizeExportRows } from "@/lib/shared/sanitize";
+import { sanitizeExportRows, sanitizeMediaUrl } from "@/lib/shared/sanitize";
 import {
   Search,
   Filter,
@@ -555,11 +555,13 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
                     </span>
                   )}
                 </div>
-                <img
-                  src={inspectingReg.paymentReceiptUrl}
-                  alt="Payment screenshot"
-                  className="max-h-72 rounded-xl border border-white/10 object-contain"
-                />
+                {sanitizeMediaUrl(inspectingReg.paymentReceiptUrl) && (
+                  <img
+                    src={sanitizeMediaUrl(inspectingReg.paymentReceiptUrl)}
+                    alt="Payment screenshot"
+                    className="max-h-72 rounded-xl border border-white/10 object-contain"
+                  />
+                )}
               </div>
             )}
 

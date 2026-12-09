@@ -21,7 +21,7 @@ import {
 } from "@/lib/shared/event-format";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { useDialogBehavior } from "@/hooks/useDialogBehavior";
-import { sanitizeExternalUrl } from "@/lib/shared/sanitize";
+import { sanitizeExternalUrl, sanitizeMediaUrl } from "@/lib/shared/sanitize";
 
 interface SiloEventModalProps {
   event: CentralizedClubEvent | null;
@@ -94,10 +94,10 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
         </div>
 
         {/* Event Poster (if uploaded) */}
-        {event.posterUrl && (
+        {sanitizeMediaUrl(event.posterUrl) && (
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2 flex items-center justify-center overflow-hidden">
             <img
-              src={event.posterUrl}
+              src={sanitizeMediaUrl(event.posterUrl)}
               alt={`${event.title} poster`}
               className="w-full max-h-80 object-contain rounded-xl"
             />
