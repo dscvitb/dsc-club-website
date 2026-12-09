@@ -417,7 +417,18 @@ export const TeamSection: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredMembers.map((m) => {
-            const resolvedAvatar = m.avatarUrl || (m.id ? avatarMap[m.id] : undefined);
+            const nameKey = m.name.trim().toLowerCase();
+            const siblingWithAvatar = liveMembers.find(
+              (other) =>
+                other.id &&
+                other.id !== m.id &&
+                other.name.trim().toLowerCase() === nameKey &&
+                Boolean(avatarMap[other.id])
+            );
+            const resolvedAvatar =
+              m.avatarUrl ||
+              (m.id ? avatarMap[m.id] : undefined) ||
+              (siblingWithAvatar?.id ? avatarMap[siblingWithAvatar.id] : undefined);
             const initials = m.name
               .split(/\s+/)
               .filter(Boolean)

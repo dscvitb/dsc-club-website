@@ -194,3 +194,21 @@ WHERE NOT EXISTS (
     AND cm.team_id = t.id
     AND lower(cm.full_name) = lower(v.full_name)
 );
+
+-- 4. Copy existing photo, bio & social links from 2026-27 to matching 2025-26 rows (by reg_number or email)
+UPDATE public.club_members AS old_m
+SET
+  avatar_url = COALESCE(NULLIF(old_m.avatar_url, ''), cur_m.avatar_url),
+  bio = COALESCE(NULLIF(old_m.bio, ''), cur_m.bio),
+  linkedin_url = COALESCE(NULLIF(old_m.linkedin_url, ''), cur_m.linkedin_url),
+  github_url = COALESCE(NULLIF(old_m.github_url, ''), cur_m.github_url),
+  updated_at = now()
+FROM public.club_members AS cur_m
+WHERE old_m.tenure = '2025-26'
+  AND cur_m.tenure = '2026-27'
+  AND (
+    (old_m.reg_number IS NOT NULL AND cur_m.reg_number IS NOT NULL AND upper(old_m.reg_number) = upper(cur_m.reg_number))
+    OR (old_m.email IS NOT NULL AND cur_m.email IS NOT NULL AND lower(old_m.email) = lower(cur_m.email))
+  )
+  AND (old_m.avatar_url IS NULL OR old_m.avatar_url = '');
+
