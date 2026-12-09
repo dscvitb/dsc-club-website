@@ -128,7 +128,7 @@ FROM (VALUES
   ('Nit Preet', '24MIP10089', 'nit.24mip10089@vitbhopal.ac.in', 'pr-outreach-team', 'Core Member', 'Core Member', 36),
 
   -- SOCIAL MEDIA TEAM (17)
-  ('Divish Jain', '24BCG10059', 'divish.24bcg10059@vitbhopal.ac.in', 'social-media-team', 'Lead', 'Lead', 10),
+  ('Divish Jain', '24BCG10059', 'divishjain@gmail.com', 'social-media-team', 'Lead', 'Lead', 10),
   ('Somya Tiwari', '24MIP10143', 'somya.24mip10143@vitbhopal.ac.in', 'social-media-team', 'Co-Lead', 'Co-Lead', 20),
   ('Muskan Sukhija', '24BAI10927', 'muskan.24bai10927@vitbhopal.ac.in', 'social-media-team', 'Core Member', 'Core Member', 30),
   ('Ankit', '24BCE11155', 'ankit.24bce11155@vitbhopal.ac.in', 'social-media-team', 'Core Member', 'Core Member', 31),
