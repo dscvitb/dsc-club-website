@@ -6,7 +6,12 @@ import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import { eventLifecyclePlugin } from "./server/vite-lifecycle-plugin.mjs";
 
 export default defineConfig({
-  plugins: [TanStackRouterVite(), react(), tailwindcss(), eventLifecyclePlugin()],
+  plugins: [
+    TanStackRouterVite({ autoCodeSplitting: true }),
+    react(),
+    tailwindcss(),
+    eventLifecyclePlugin(),
+  ],
   resolve: {
     alias: {
       "@": "/src",

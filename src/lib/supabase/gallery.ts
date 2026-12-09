@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "./client";
+import { cachedQuery, invalidateCachePrefix } from "./cache";
 import type { GalleryItemRecord } from "@/types/models";
 
 interface SupabaseGalleryRow {
@@ -16,24 +17,30 @@ export async function fetchSupabaseGalleryItems(activeOnly = true): Promise<Gall
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  let q = supabase
-    .from("gallery_items")
-    .select("*")
-    .order("display_order", { ascending: true });
-  if (activeOnly) q = q.eq("is_active", true);
+  return cachedQuery(
+    `gallery:list:${activeOnly}`,
+    async () => {
+      let q = supabase
+        .from("gallery_items")
+        .select("*")
+        .order("display_order", { ascending: true });
+      if (activeOnly) q = q.eq("is_active", true);
 
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data as SupabaseGalleryRow[]).map((r) => ({
-    id: r.id,
-    title: r.title,
-    category: r.category,
-    imageUrl: r.image_url,
-    span: r.grid_span,
-    displayOrder: r.display_order,
-    isActive: r.is_active,
-    createdAt: r.created_at,
-  }));
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data as SupabaseGalleryRow[]).map((r) => ({
+        id: r.id,
+        title: r.title,
+        category: r.category,
+        imageUrl: r.image_url,
+        span: r.grid_span,
+        displayOrder: r.display_order,
+        isActive: r.is_active,
+        createdAt: r.created_at,
+      }));
+    },
+    120_000
+  );
 }
 
 export async function saveSupabaseGalleryItem(input: {
@@ -60,11 +67,13 @@ export async function saveSupabaseGalleryItem(input: {
   if (input.id) {
     const { error } = await supabase.from("gallery_items").update(payload).eq("id", input.id);
     if (error) throw new Error(error.message);
+    invalidateCachePrefix("gallery:");
     return;
   }
 
   const { error } = await supabase.from("gallery_items").insert(payload);
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("gallery:");
 }
 
 export async function deleteSupabaseGalleryItem(id: string): Promise<void> {
@@ -72,4 +81,5 @@ export async function deleteSupabaseGalleryItem(id: string): Promise<void> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { error } = await supabase.from("gallery_items").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("gallery:");
 }

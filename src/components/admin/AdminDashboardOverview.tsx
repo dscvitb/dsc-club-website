@@ -10,7 +10,7 @@ import {
   fetchSupabaseAdminEvents,
   fetchSupabaseRegistrations,
   fetchSupabaseHiringApplications,
-  fetchSupabaseMembers,
+  fetchSupabaseMemberCount,
   fetchSupabaseTeams,
 } from "@/lib/supabase";
 import { dataEngine } from "@/lib/data-engine";
@@ -65,17 +65,17 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
       };
 
       if (isSupabaseConfigured()) {
-        const [evts, regs, apps, members, teams] = await Promise.all([
+        const [evts, regs, apps, totalMembers, teams] = await Promise.all([
           settle(fetchSupabaseAdminEvents(userRole, leadDomain), [] as CentralizedClubEvent[]),
           canSeeOversight ? settle(fetchSupabaseRegistrations(), [] as RegistrationRecord[]) : Promise.resolve([]),
           settle(fetchSupabaseHiringApplications(), [] as ApplicationRecord[]),
-          settle(fetchSupabaseMembers({ activeOnly: true }), []),
+          settle(fetchSupabaseMemberCount({ activeOnly: true }), 0),
           settle(fetchSupabaseTeams({ activeOnly: true }), []),
         ]);
         setEvents(evts.filter((e) => e.status !== "archived"));
         setRegistrations(regs);
         setApplications(apps);
-        setMemberCount(members.length);
+        setMemberCount(totalMembers);
         setTeamCount(teams.length);
         return;
       }

@@ -68,12 +68,17 @@ export const AdminPanel: React.FC = () => {
       setMemberProfile(null);
       return;
     }
+    // Only fetch full member profile (including avatar) when needed for member view or My Profile tab
+    if (role !== "member" && activeTab !== "profile") {
+      return;
+    }
+    if (memberProfile) return;
     setCheckingProfile(true);
     fetchMyMemberProfileByEmail(user.email)
       .then((prof) => setMemberProfile(prof))
       .catch(() => setMemberProfile(null))
       .finally(() => setCheckingProfile(false));
-  }, [user?.email]);
+  }, [user?.email, role, activeTab, memberProfile]);
 
   // 1. Unconfigured Environment State
   if (!isConfigured) {

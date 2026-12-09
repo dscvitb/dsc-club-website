@@ -1,5 +1,10 @@
 import { getSupabaseClient } from "./client";
+import { cachedQuery, invalidateCachePrefix } from "./cache";
 import type { ClubMemberRecord, MemberPosition } from "@/types/models";
+
+const MEMBER_LITE_SELECT =
+  "id, full_name, email, reg_number, team_id, position, title, bio, linkedin_url, github_url, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
+const MEMBER_FULL_SELECT = "*, teams(id, name, slug)";
 
 interface SupabaseMemberRow {
   id: string;
@@ -44,22 +49,90 @@ function mapMemberRow(row: SupabaseMemberRow): ClubMemberRecord {
 export async function fetchSupabaseMembers(options?: {
   activeOnly?: boolean;
   teamId?: string;
+  includeAvatars?: boolean;
 }): Promise<ClubMemberRecord[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  let q = supabase
-    .from("club_members")
-    .select("*, teams(id, name, slug)")
-    .order("display_order", { ascending: true })
-    .order("full_name", { ascending: true });
+  const activeOnly = Boolean(options?.activeOnly);
+  const teamId = options?.teamId || "all";
+  const includeAvatars = options?.includeAvatars !== false;
+  const cacheKey = `members:list:${activeOnly}:${teamId}:${includeAvatars}`;
 
-  if (options?.activeOnly) q = q.eq("is_active", true);
-  if (options?.teamId) q = q.eq("team_id", options.teamId);
+  return cachedQuery(
+    cacheKey,
+    async () => {
+      let q = supabase
+        .from("club_members")
+        .select(includeAvatars ? MEMBER_FULL_SELECT : MEMBER_LITE_SELECT)
+        .order("display_order", { ascending: true })
+        .order("full_name", { ascending: true });
 
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data as SupabaseMemberRow[]).map(mapMemberRow);
+      if (activeOnly) q = q.eq("is_active", true);
+      if (options?.teamId) q = q.eq("team_id", options.teamId);
+
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data as unknown as SupabaseMemberRow[]).map(mapMemberRow);
+    },
+    120_000
+  );
+}
+
+export async function fetchSupabaseMemberAvatars(options?: {
+  teamId?: string;
+  activeOnly?: boolean;
+}): Promise<Record<string, string>> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return {};
+
+  const activeOnly = options?.activeOnly !== false;
+  const teamId = options?.teamId || "all";
+  const cacheKey = `members:avatars:${activeOnly}:${teamId}`;
+
+  return cachedQuery(
+    cacheKey,
+    async () => {
+      let q = supabase
+        .from("club_members")
+        .select("id, avatar_url")
+        .not("avatar_url", "is", null);
+
+      if (activeOnly) q = q.eq("is_active", true);
+      if (options?.teamId) q = q.eq("team_id", options.teamId);
+
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      const map: Record<string, string> = {};
+      for (const row of (data as Array<{ id: string; avatar_url: string | null }>) || []) {
+        if (row.avatar_url) {
+          map[row.id] = row.avatar_url;
+        }
+      }
+      return map;
+    },
+    300_000
+  );
+}
+
+export async function fetchSupabaseMemberCount(options?: {
+  activeOnly?: boolean;
+}): Promise<number> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return 0;
+
+  const activeOnly = Boolean(options?.activeOnly);
+  return cachedQuery(
+    `members:count:${activeOnly}`,
+    async () => {
+      let q = supabase.from("club_members").select("id", { count: "exact", head: true });
+      if (activeOnly) q = q.eq("is_active", true);
+      const { count, error } = await q;
+      if (error) throw new Error(error.message);
+      return count ?? 0;
+    },
+    120_000
+  );
 }
 
 export interface UpsertSupabaseMemberInput {
@@ -117,6 +190,7 @@ export async function saveSupabaseMember(
       .select("*, teams(id, name, slug)")
       .single();
     if (error) throw new Error(error.message);
+    invalidateCachePrefix("members:");
     return mapMemberRow(data as SupabaseMemberRow);
   }
 
@@ -126,6 +200,7 @@ export async function saveSupabaseMember(
     .select("*, teams(id, name, slug)")
     .single();
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("members:");
   return mapMemberRow(data as SupabaseMemberRow);
 }
 
@@ -134,6 +209,7 @@ export async function deleteSupabaseMember(memberId: string): Promise<void> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { error } = await supabase.from("club_members").delete().eq("id", memberId);
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("members:");
 }
 
 export async function fetchMyMemberProfileByEmail(
@@ -181,5 +257,6 @@ export async function updateMyMemberProfile(
     .single();
 
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("members:");
   return mapMemberRow(data as SupabaseMemberRow);
 }

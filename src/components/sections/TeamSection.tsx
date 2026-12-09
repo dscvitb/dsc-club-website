@@ -6,10 +6,13 @@ import { useDialogBehavior } from "@/hooks/useDialogBehavior";
 import {
   isSupabaseConfigured,
   fetchSupabaseMembers,
+  fetchSupabaseMemberAvatars,
   fetchSupabaseTeams,
 } from "@/lib/supabase";
 
 export interface TeamMember {
+  id?: string | undefined;
+  teamId?: string | undefined;
   name: string;
   role: string;
   avatarUrl?: string | undefined;
@@ -177,10 +180,13 @@ export const TeamSection: React.FC = () => {
   const [liveTabs, setLiveTabs] = useState<string[]>(
     supabaseEnabled ? ["Panel", "All Members"] : [...departmentTabs]
   );
+  const [teamIdByName, setTeamIdByName] = useState<Record<string, string>>({});
+  const [avatarMap, setAvatarMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(supabaseEnabled);
   const [activeGroup, setActiveGroup] = useState<string>("Panel");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
+  const loadedAvatarTeamsRef = useRef<Set<string>>(new Set());
   const spotlightRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(Boolean(selectedMember), spotlightRef, {
     onClose: () => setSelectedMember(null),
@@ -193,10 +199,12 @@ export const TeamSection: React.FC = () => {
       try {
         const [teamsData, membersData] = await Promise.all([
           fetchSupabaseTeams({ activeOnly: true }),
-          fetchSupabaseMembers({ activeOnly: true }),
+          fetchSupabaseMembers({ activeOnly: true, includeAvatars: false }),
         ]);
         if (!mounted) return;
         const mapped: TeamMember[] = membersData.map((m) => ({
+          id: m.id,
+          teamId: m.teamId,
           name: m.fullName,
           role: m.title || m.position,
           ...(m.avatarUrl ? { avatarUrl: m.avatarUrl } : {}),
@@ -206,6 +214,11 @@ export const TeamSection: React.FC = () => {
           ...(m.regNumber ? { regNumber: m.regNumber } : {}),
           group: m.teamName as TeamMember["group"],
         }));
+        const idMap: Record<string, string> = {};
+        for (const t of teamsData) {
+          idMap[t.name] = t.id;
+        }
+        setTeamIdByName(idMap);
         setLiveMembers(mapped);
         const tabNames = [...teamsData.map((t) => t.name), "All Members"];
         setLiveTabs(tabNames);
@@ -227,6 +240,44 @@ export const TeamSection: React.FC = () => {
       mounted = false;
     };
   }, [supabaseEnabled]);
+
+  // Lazily load base64 avatars only for the active team tab (or progressively for All Members)
+  useEffect(() => {
+    if (!supabaseEnabled || liveMembers.length === 0) return;
+    let cancelled = false;
+
+    const loadTeamAvatars = async (teamId: string) => {
+      if (!teamId || loadedAvatarTeamsRef.current.has(teamId)) return;
+      loadedAvatarTeamsRef.current.add(teamId);
+      try {
+        const map = await fetchSupabaseMemberAvatars({ teamId, activeOnly: true });
+        if (!cancelled && Object.keys(map).length > 0) {
+          setAvatarMap((prev) => ({ ...prev, ...map }));
+        }
+      } catch {
+        loadedAvatarTeamsRef.current.delete(teamId);
+      }
+    };
+
+    if (activeGroup === "All Members") {
+      const teamIds = Object.values(teamIdByName).filter(
+        (id) => !loadedAvatarTeamsRef.current.has(id)
+      );
+      (async () => {
+        for (const tid of teamIds) {
+          if (cancelled) break;
+          await loadTeamAvatars(tid);
+        }
+      })();
+    } else {
+      const tid = teamIdByName[activeGroup];
+      if (tid) void loadTeamAvatars(tid);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseEnabled, activeGroup, teamIdByName, liveMembers.length]);
 
   const filteredMembers = useMemo(() => {
     return liveMembers.filter((m) => {
@@ -317,6 +368,7 @@ export const TeamSection: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredMembers.map((m) => {
+            const resolvedAvatar = m.avatarUrl || (m.id ? avatarMap[m.id] : undefined);
             const initials = m.name
               .split(/\s+/)
               .filter(Boolean)
@@ -327,23 +379,27 @@ export const TeamSection: React.FC = () => {
             return (
               <div
                 key={`${m.group}-${m.name}-${m.role}`}
-                onClick={() => setSelectedMember(m)}
+                onClick={() =>
+                  setSelectedMember(resolvedAvatar ? { ...m, avatarUrl: resolvedAvatar } : m)
+                }
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    setSelectedMember(m);
+                    setSelectedMember(resolvedAvatar ? { ...m, avatarUrl: resolvedAvatar } : m);
                   }
                 }}
                 className="group relative rounded-3xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_14px_38px_rgba(0,82,204,0.10)] hover:-translate-y-1 transition-all duration-300 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0052cc]"
               >
                 {/* Large Portrait Photo Area (object-contain so full photo is visible on mobile without cropping) */}
                 <div className="relative h-64 sm:h-60 w-full bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 border-b border-slate-100 overflow-hidden flex items-center justify-center p-2">
-                  {m.avatarUrl ? (
+                  {resolvedAvatar ? (
                     <img
-                      src={m.avatarUrl}
+                      src={resolvedAvatar}
                       alt={m.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-contain rounded-2xl group-hover:scale-[1.03] transition-transform duration-500"
                     />
                   ) : (

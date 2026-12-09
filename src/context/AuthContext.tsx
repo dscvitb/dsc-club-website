@@ -71,16 +71,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setClaims({ role: "member", leadDomain: "None", teamId: null, title: "Guest" });
       return;
     }
+    const cacheKey = `dsc_rbac:${email.trim().toLowerCase()}`;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached) as DecodedUserClaims & { teamId: string | null };
+        setClaims(parsed);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     const record = await fetchSupabaseUserRoleByEmail(email);
-    if (record) {
-      setClaims({
-        role: record.role,
-        leadDomain: record.leadDomain || "None",
-        teamId: record.teamId || null,
-        title: record.title || record.role,
-      });
-    } else {
-      setClaims({ role: "member", leadDomain: "None", teamId: null, title: "Club Member" });
+    const resolved: DecodedUserClaims & { teamId: string | null } = record
+      ? {
+          role: record.role,
+          leadDomain: record.leadDomain || "None",
+          teamId: record.teamId || null,
+          title: record.title || record.role,
+        }
+      : { role: "member", leadDomain: "None", teamId: null, title: "Club Member" };
+
+    setClaims(resolved);
+    try {
+      sessionStorage.setItem(cacheKey, JSON.stringify(resolved));
+    } catch {
+      // Ignore storage errors
     }
   }, []);
 
@@ -113,7 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             lastLoadedEmail = emailKey;
             await Promise.race([
               loadSupabaseRole(sessionUser.email),
-              new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+              new Promise<void>((resolve) => setTimeout(resolve, 12000)),
             ]);
           }
         } else {

@@ -89,7 +89,10 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
     try {
       const [teamList, memberList] = await Promise.all([
         fetchSupabaseTeams(),
-        fetchSupabaseMembers(isTeamLead && teamId ? { teamId } : undefined),
+        fetchSupabaseMembers({
+          ...(isTeamLead && teamId ? { teamId } : {}),
+          includeAvatars: false,
+        }),
       ]);
       setTeams(teamList);
       setMembers(memberList);

@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "./client";
+import { cachedQuery, invalidateCachePrefix } from "./cache";
 import type { ClubTeam, DomainQuestion } from "@/types/models";
 
 interface SupabaseTeamRow {
@@ -49,13 +50,22 @@ export async function fetchSupabaseTeams(options?: {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  let q = supabase.from("teams").select("*").order("display_order", { ascending: true });
-  if (options?.activeOnly) q = q.eq("is_active", true);
-  if (options?.recruitableOnly) q = q.eq("is_recruitable", true);
+  const activeOnly = Boolean(options?.activeOnly);
+  const recruitableOnly = Boolean(options?.recruitableOnly);
 
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data as SupabaseTeamRow[]).map(mapTeamRow);
+  return cachedQuery(
+    `teams:list:${activeOnly}:${recruitableOnly}`,
+    async () => {
+      let q = supabase.from("teams").select("*").order("display_order", { ascending: true });
+      if (activeOnly) q = q.eq("is_active", true);
+      if (recruitableOnly) q = q.eq("is_recruitable", true);
+
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data as SupabaseTeamRow[]).map(mapTeamRow);
+    },
+    120_000
+  );
 }
 
 export interface UpsertSupabaseTeamInput {
@@ -95,11 +105,13 @@ export async function saveSupabaseTeam(input: UpsertSupabaseTeamInput): Promise<
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+    invalidateCachePrefix("teams:");
     return mapTeamRow(data as SupabaseTeamRow);
   }
 
   const { data, error } = await supabase.from("teams").insert(payload).select("*").single();
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("teams:");
   return mapTeamRow(data as SupabaseTeamRow);
 }
 
@@ -108,4 +120,5 @@ export async function deleteSupabaseTeam(teamId: string): Promise<void> {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { error } = await supabase.from("teams").delete().eq("id", teamId);
   if (error) throw new Error(error.message);
+  invalidateCachePrefix("teams:");
 }

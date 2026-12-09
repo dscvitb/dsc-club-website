@@ -1,14 +1,36 @@
 import React, { useState, useEffect } from "react";
 import { getSystemSettings, SETTINGS_CHANGED_EVENT } from "@/lib/firebase/settings";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { cachedQuery } from "@/lib/supabase/cache";
 
 export const TopAnnouncementBanner: React.FC = () => {
   const [headline, setHeadline] = useState<string>("");
   const [enabled, setEnabled] = useState<boolean>(false);
   const [dismissed, setDismissed] = useState<boolean>(false);
 
-  // Announcement settings live in Firestore /system_settings/global (public read).
+  // Announcement settings live in Supabase system_settings (or Firestore fallback).
   const syncBanner = async () => {
     try {
+      if (isSupabaseConfigured()) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const row = await cachedQuery(
+            "settings:global",
+            async () => {
+              const { data } = await supabase
+                .from("system_settings")
+                .select("announcement_text, announcement_active")
+                .eq("id", "global")
+                .maybeSingle();
+              return data as { announcement_text?: string | null; announcement_active?: boolean } | null;
+            },
+            120_000
+          );
+          setHeadline(row?.announcement_text || "");
+          setEnabled(Boolean(row?.announcement_active && row?.announcement_text));
+          return;
+        }
+      }
       const settings = await getSystemSettings();
       setHeadline(settings.announcementHeadline || "");
       setEnabled(Boolean(settings.showAnnouncement && settings.announcementHeadline));

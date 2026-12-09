@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "./client";
+import { cachedQuery } from "./cache";
 import { fetchSupabaseTeams } from "./teams";
 import type { CentralizedClubEvent, EventStatus, LeadDomain, RoleType } from "@/types/models";
 
@@ -76,14 +77,20 @@ export async function fetchSupabasePublicEvents(
   const supabase = getSupabaseClient();
   if (!supabase) return [];
 
-  const { data, error } = await supabase
-    .from("events")
-    .select("*, teams(id, name)")
-    .eq("status", status)
-    .order("start_date", { ascending: true });
+  return cachedQuery(
+    `events:public:${status}`,
+    async () => {
+      const { data, error } = await supabase
+        .from("events")
+        .select("*, teams(id, name)")
+        .eq("status", status)
+        .order("start_date", { ascending: true });
 
-  if (error) throw new Error(error.message);
-  return (data as SupabaseEventRow[]).map(mapEventRow);
+      if (error) throw new Error(error.message);
+      return (data as SupabaseEventRow[]).map(mapEventRow);
+    },
+    60_000
+  );
 }
 
 export async function fetchSupabaseAdminEvents(
