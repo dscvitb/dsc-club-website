@@ -10,6 +10,7 @@ import {
 import { logActivity } from "@/lib/firebase/activity";
 import type { RegistrationRecord } from "@/types/models";
 import * as XLSX from "xlsx";
+import { sanitizeExportRows } from "@/lib/shared/sanitize";
 import {
   Search,
   Filter,
@@ -192,7 +193,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
   // Export Excel (.xlsx)
   const handleExportExcel = () => {
-    const dataToExport = buildExportRows();
+    const dataToExport = sanitizeExportRows(buildExportRows());
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Registrations");

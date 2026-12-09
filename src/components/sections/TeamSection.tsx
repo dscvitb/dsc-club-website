@@ -3,6 +3,7 @@ import { Search, Users, ArrowRight, RefreshCw, Linkedin, Github, X } from "lucid
 import { Link } from "@tanstack/react-router";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { useDialogBehavior } from "@/hooks/useDialogBehavior";
+import { sanitizeExternalUrl } from "@/lib/shared/sanitize";
 import {
   isSupabaseConfigured,
   fetchSupabaseMembers,
@@ -575,24 +576,25 @@ export const TeamSection: React.FC = () => {
                   <p className="text-sm text-slate-600 leading-relaxed">{selectedMember.bio}</p>
                 )}
 
-                {(selectedMember.linkedinUrl || selectedMember.githubUrl) && (
+                {(sanitizeExternalUrl(selectedMember.linkedinUrl) ||
+                  sanitizeExternalUrl(selectedMember.githubUrl)) && (
                   <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-3">
-                    {selectedMember.linkedinUrl && (
+                    {sanitizeExternalUrl(selectedMember.linkedinUrl) && (
                       <a
-                        href={selectedMember.linkedinUrl}
+                        href={sanitizeExternalUrl(selectedMember.linkedinUrl)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 text-[#0052cc] border border-blue-200 text-xs font-mono font-bold hover:bg-blue-100 transition-colors"
                       >
                         <Linkedin className="size-3.5" />
                         <span>LinkedIn</span>
                       </a>
                     )}
-                    {selectedMember.githubUrl && (
+                    {sanitizeExternalUrl(selectedMember.githubUrl) && (
                       <a
-                        href={selectedMember.githubUrl}
+                        href={sanitizeExternalUrl(selectedMember.githubUrl)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 text-xs font-mono font-bold hover:bg-slate-200 transition-colors"
                       >
                         <Github className="size-3.5" />

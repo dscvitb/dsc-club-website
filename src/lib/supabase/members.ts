@@ -2,6 +2,8 @@ import { getSupabaseClient } from "./client";
 import { cachedQuery, invalidateCachePrefix } from "./cache";
 import type { ClubMemberRecord, MemberPosition } from "@/types/models";
 
+const MEMBER_PUBLIC_SELECT =
+  "id, full_name, team_id, position, title, bio, linkedin_url, github_url, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
 const MEMBER_LITE_SELECT =
   "id, full_name, email, reg_number, team_id, position, title, bio, linkedin_url, github_url, display_order, is_active, joined_at, updated_at, teams(id, name, slug)";
 const MEMBER_FULL_SELECT = "*, teams(id, name, slug)";
@@ -62,9 +64,14 @@ export async function fetchSupabaseMembers(options?: {
   return cachedQuery(
     cacheKey,
     async () => {
+      const selectCols = includeAvatars
+        ? MEMBER_FULL_SELECT
+        : activeOnly
+        ? MEMBER_PUBLIC_SELECT
+        : MEMBER_LITE_SELECT;
       let q = supabase
         .from("club_members")
-        .select(includeAvatars ? MEMBER_FULL_SELECT : MEMBER_LITE_SELECT)
+        .select(selectCols)
         .order("display_order", { ascending: true })
         .order("full_name", { ascending: true });
 

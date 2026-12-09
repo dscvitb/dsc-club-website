@@ -21,6 +21,7 @@ import {
 } from "@/lib/shared/event-format";
 import { ModalPortal } from "@/components/ui/modal-portal";
 import { useDialogBehavior } from "@/hooks/useDialogBehavior";
+import { sanitizeExternalUrl } from "@/lib/shared/sanitize";
 
 interface SiloEventModalProps {
   event: CentralizedClubEvent | null;
@@ -235,9 +236,9 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
                 <AlertCircle className="size-3.5" />
                 <span>{badgeLabel}</span>
               </span>
-            ) : event.externalRegistrationUrl ? (
+            ) : sanitizeExternalUrl(event.externalRegistrationUrl) ? (
               <a
-                href={event.externalRegistrationUrl}
+                href={sanitizeExternalUrl(event.externalRegistrationUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-mono text-xs font-bold uppercase px-8 py-3 rounded-full transition-all shadow-md cursor-pointer"

@@ -4,6 +4,7 @@
  */
 
 import * as XLSX from "xlsx";
+import { sanitizeExportRows, sanitizeSpreadsheetCell } from "@/lib/shared/sanitize";
 import type { FinanceSheet, FinanceTransaction } from "@/types/models";
 
 interface ExportFinanceExcelOptions {
@@ -42,7 +43,7 @@ export function exportFinanceToExcel({
   ];
 
   const eventRows = sheets.map((s) => [
-    s.eventTitle,
+    sanitizeSpreadsheetCell(s.eventTitle),
     s.totalIncome,
     s.totalExpense,
     s.netBalance,
@@ -80,7 +81,7 @@ export function exportFinanceToExcel({
     "Timestamp": t.createdAt,
   }));
 
-  const wsIncomes = XLSX.utils.json_to_sheet(incomeRows);
+  const wsIncomes = XLSX.utils.json_to_sheet(sanitizeExportRows(incomeRows));
   wsIncomes["!cols"] = [
     { wch: 24 },
     { wch: 14 },
@@ -113,7 +114,7 @@ export function exportFinanceToExcel({
     "Timestamp": t.createdAt,
   }));
 
-  const wsExpenses = XLSX.utils.json_to_sheet(expenseRows);
+  const wsExpenses = XLSX.utils.json_to_sheet(sanitizeExportRows(expenseRows));
   wsExpenses["!cols"] = [
     { wch: 24 },
     { wch: 14 },

@@ -451,7 +451,10 @@ CREATE POLICY "events_team_lead_update" ON public.events
 
 -- REGISTRATIONS
 CREATE POLICY "registrations_public_insert" ON public.registrations
-  FOR INSERT WITH CHECK (true);
+  FOR INSERT WITH CHECK (
+    payment_status IN ('free', 'pending', 'pending_verification')
+    AND registration_status IN ('pending_payment', 'confirmed')
+  );
 CREATE POLICY "registrations_admin_read" ON public.registrations
   FOR SELECT USING (public.is_super_admin() OR public.is_faculty());
 CREATE POLICY "registrations_super_admin_write" ON public.registrations
@@ -522,7 +525,11 @@ CREATE POLICY "settings_super_admin_write" ON public.system_settings
 CREATE POLICY "logs_read" ON public.activity_logs
   FOR SELECT USING (public.is_super_admin() OR public.is_faculty());
 CREATE POLICY "logs_insert" ON public.activity_logs
-  FOR INSERT WITH CHECK (public.is_super_admin() OR public.is_team_lead());
+  FOR INSERT WITH CHECK (
+    (public.is_super_admin() OR public.is_team_lead())
+    AND lower(actor_email) = public.current_user_email()
+    AND actor_role = public.current_rbac_role()
+  );
 
 -- ============================================================================
 -- 12. SEED DATA — 10 OFFICIAL CLUB TEAMS + GLOBAL SETTINGS

@@ -71,16 +71,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setClaims({ role: "member", leadDomain: "None", teamId: null, title: "Guest" });
       return;
     }
-    const cacheKey = `dsc_rbac:${email.trim().toLowerCase()}`;
-    try {
-      const cached = sessionStorage.getItem(cacheKey);
-      if (cached) {
-        const parsed = JSON.parse(cached) as DecodedUserClaims & { teamId: string | null };
-        setClaims(parsed);
-      }
-    } catch {
-      // Ignore storage errors
-    }
 
     const record = await fetchSupabaseUserRoleByEmail(email);
     const resolved: DecodedUserClaims & { teamId: string | null } = record
@@ -93,11 +83,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       : { role: "member", leadDomain: "None", teamId: null, title: "Club Member" };
 
     setClaims(resolved);
-    try {
-      sessionStorage.setItem(cacheKey, JSON.stringify(resolved));
-    } catch {
-      // Ignore storage errors
-    }
   }, []);
 
   useEffect(() => {

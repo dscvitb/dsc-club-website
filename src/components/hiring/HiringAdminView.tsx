@@ -44,6 +44,7 @@ import {
   FileText,
 } from "lucide-react";
 import { ModalPortal } from "@/components/ui/modal-portal";
+import { sanitizeExternalUrl, sanitizeExportRows, sanitizeSpreadsheetCell } from "@/lib/shared/sanitize";
 
 interface HiringAdminViewProps {
   userRole?: string;
@@ -307,7 +308,7 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
       "Reviewer Notes": a.reviewerNotes || "",
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const worksheet = XLSX.utils.json_to_sheet(sanitizeExportRows(dataToExport));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Recruitment Applications");
     XLSX.writeFile(
@@ -337,12 +338,12 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
     ];
 
     const rows = list.map((a) => [
-      a.id,
-      `"${a.fullName}"`,
-      a.registrationNumber,
-      a.email,
-      a.phone,
-      `"${a.branch}"`,
+      sanitizeSpreadsheetCell(a.id),
+      `"${String(sanitizeSpreadsheetCell(a.fullName)).replace(/"/g, '""')}"`,
+      sanitizeSpreadsheetCell(a.registrationNumber),
+      sanitizeSpreadsheetCell(a.email),
+      sanitizeSpreadsheetCell(a.phone),
+      `"${String(sanitizeSpreadsheetCell(a.branch)).replace(/"/g, '""')}"`,
       a.year,
       `"${a.primaryTeam}"`,
       `"${a.secondaryTeam || "None"}"`,
@@ -822,9 +823,9 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
 
             {/* Work Samples & Resume Links */}
             <div className="mb-6 flex flex-wrap gap-3">
-              {inspectingApp.githubUrl && (
+              {sanitizeExternalUrl(inspectingApp.githubUrl) && (
                 <a
-                  href={inspectingApp.githubUrl}
+                  href={sanitizeExternalUrl(inspectingApp.githubUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-white/10 text-white hover:bg-white/20 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -832,9 +833,9 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
                   <ExternalLink className="size-3" /> GitHub Profile
                 </a>
               )}
-              {inspectingApp.linkedinUrl && (
+              {sanitizeExternalUrl(inspectingApp.linkedinUrl) && (
                 <a
-                  href={inspectingApp.linkedinUrl}
+                  href={sanitizeExternalUrl(inspectingApp.linkedinUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-blue-600/20 text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -842,9 +843,9 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
                   <ExternalLink className="size-3" /> LinkedIn Profile
                 </a>
               )}
-              {inspectingApp.portfolioUrl && (
+              {sanitizeExternalUrl(inspectingApp.portfolioUrl) && (
                 <a
-                  href={inspectingApp.portfolioUrl}
+                  href={sanitizeExternalUrl(inspectingApp.portfolioUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-purple-600/20 text-purple-300 border border-purple-500/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
