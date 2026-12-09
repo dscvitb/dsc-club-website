@@ -9,6 +9,7 @@ import {
   isSupabaseConfigured,
 } from "@/lib/supabase";
 import type { ClubMemberRecord, ClubTeam, MemberPosition, RoleType } from "@/types/models";
+import { sanitizeExportRows } from "@/lib/shared/sanitize";
 import {
   Users,
   UserPlus,
@@ -21,6 +22,7 @@ import {
   Search,
   Lock,
   Plus,
+  Download,
 } from "lucide-react";
 
 interface MembersTeamsAdminViewProps {
@@ -258,6 +260,71 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
     }
   };
 
+  const handleExportExcel = async () => {
+    const XLSX = await import("xlsx");
+    const memberRows = sanitizeExportRows(
+      filteredMembers.map((m, idx) => ({
+        "S.No": idx + 1,
+        "Full Name": m.fullName,
+        "Reg Number": m.regNumber || "",
+        Email: m.email || "",
+        Team: m.teamName,
+        Position: m.position,
+        Title: m.title,
+        Active: m.isActive ? "Yes" : "No",
+        "LinkedIn URL": m.linkedinUrl || "",
+        "GitHub URL": m.githubUrl || "",
+        "Joined At": m.joinedAt ? new Date(m.joinedAt).toLocaleDateString("en-IN") : "",
+      }))
+    );
+
+    const teamRows = sanitizeExportRows(
+      teams.map((t, idx) => ({
+        "S.No": idx + 1,
+        "Team Name": t.name,
+        "Short Code": t.shortCode || "",
+        Slug: t.slug,
+        "Member Count": members.filter((m) => m.teamId === t.id).length,
+        Recruitable: t.isRecruitable ? "Yes" : "No",
+        Active: t.isActive ? "Yes" : "No",
+        Description: t.description || "",
+      }))
+    );
+
+    const wb = XLSX.utils.book_new();
+    const wsMembers = XLSX.utils.json_to_sheet(memberRows);
+    wsMembers["!cols"] = [
+      { wch: 6 },
+      { wch: 24 },
+      { wch: 15 },
+      { wch: 32 },
+      { wch: 22 },
+      { wch: 18 },
+      { wch: 20 },
+      { wch: 8 },
+      { wch: 28 },
+      { wch: 28 },
+      { wch: 14 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsMembers, "Members");
+
+    const wsTeams = XLSX.utils.json_to_sheet(teamRows);
+    wsTeams["!cols"] = [
+      { wch: 6 },
+      { wch: 24 },
+      { wch: 12 },
+      { wch: 22 },
+      { wch: 14 },
+      { wch: 12 },
+      { wch: 8 },
+      { wch: 40 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsTeams, "Teams");
+
+    const dateTag = new Date().toISOString().split("T")[0];
+    XLSX.writeFile(wb, `DSC_Teams_Members_${dateTag}.xlsx`);
+  };
+
   if (!supabaseEnabled) {
     return (
       <div className="p-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
@@ -284,7 +351,7 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveSubTab("members")}
@@ -309,6 +376,16 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
               Teams ({teams.length})
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            disabled={loading || (filteredMembers.length === 0 && teams.length === 0)}
+            className="px-3 py-1.5 rounded-xl font-mono text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5"
+            title="Export latest Teams & Members to Excel (.xlsx)"
+          >
+            <Download className="size-3.5" />
+            <span>Export Excel</span>
+          </button>
         </div>
       </div>
 
